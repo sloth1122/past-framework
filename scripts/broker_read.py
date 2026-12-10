@@ -20,10 +20,13 @@ import subprocess
 import sys
 
 CLAUDE = "/Users/johntytko/.local/bin/claude"
+OPUS = "claude-opus-5-5"  # model policy (John, Oct 19/24 2026): arena runs Opus 5.5 high
 WRITE_TOOL_NAMES = (
     "place_equity_order", "place_option_order", "place_crypto_order",
+    "place_advanced_order", "cancel_advanced_order",  # stop/stop-limit/trailing/OCO (claude.ai connector)
     "cancel_equity_order", "cancel_option_order", "cancel_crypto_order",
     "exercise_option", "cancel_option_exercise",
+    "decline_trade_approval",  # mutates pending approvals — not read-only
 )
 SERVER_PREFIXES = ("mcp__claude_ai_Robinhood_trading__", "mcp__robinhood-trading__")
 BROKER_WRITE_TOOLS = ",".join(f"{srv}{t}" for srv in SERVER_PREFIXES for t in WRITE_TOOL_NAMES)
@@ -50,8 +53,8 @@ def main():
     ap.add_argument("--cwd", default="/Users/johntytko/trading-arena")
     a = ap.parse_args()
     try:
-        r = subprocess.run(read_only_cmd(PREFIX + a.request, a.max_turns), capture_output=True,
-                           text=True, timeout=a.timeout, cwd=a.cwd)
+        r = subprocess.run(read_only_cmd(PREFIX + a.request, a.max_turns, model=OPUS, effort="high"),
+                           capture_output=True, text=True, timeout=a.timeout, cwd=a.cwd)
     except subprocess.TimeoutExpired:
         print(f"BROKER_READ_TIMEOUT after {a.timeout}s")
         return 124

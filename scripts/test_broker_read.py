@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Tests for the broker deny-list and model pinning (no network, no Claude calls).
+
+Guards the PR #6 review blocker: every order-placing tool the Robinhood connectors
+expose (including the advanced-order pair) must be denied, and every claude -p
+invocation built through read_only_cmd must pin the policy model/effort.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import broker_read as br  # noqa: E402
+import rocky_consult as rocky  # noqa: E402
+
+EXPECTED_WRITE_TOOLS = {
+    "place_equity_order", "place_option_order", "place_crypto_order",
+    "place_advanced_order", "cancel_advanced_order",
+    "cancel_equity_order", "cancel_option_order", "cancel_crypto_order",
+    "exercise_option", "cancel_option_exercise", "decline_trade_approval",
+}
+
+
+def test_denylist_covers_every_write_tool():
+    missing = EXPECTED_WRITE_TOOLS - set(br.WRITE_TOOL_NAMES)
+    assert not missing, f"write tools missing from deny-list: {sorted(missing)}"
+
+
+def test_denylist_only_holds_write_tool_names():
+    # Guards against someone "cleaning up" the tuple and dropping a place_/cancel_ entry.
+    for t in br.WRITE_TOOL_NAMES:
+        assert t.startswith(("place_", "cancel_", "exercise_", "decline_")), t
+
+
+def test_both_server_prefixes_get_the_full_list():
+    denied = set(br.BROKER_WRITE_TOOLS.split(","))
+    for srv in br.SERVER_PREFIXES:
+        for t in br.WRITE_TOOL_NAMES:
+            assert f"{srv}{t}" in denied, f"{srv}{t} not denied"
+
+
+def test_read_only_cmd_flags():
+    cmd = br.read_only_cmd("hello", 12, model=br.OPUS, effort="high")
+    assert cmd[cmd.index("--model") + 1] == br.OPUS
+    assert cmd[cmd.index("--effort") + 1] == "high"
+    assert set(cmd[cmd.index("--disallowedTools") + 1].split(",")) == set(br.BROKER_WRITE_TOOLS.split(","))
+    assert "--dangerously-skip-permissions" in cmd
+
+
+def test_rocky_uses_read_only_cmd_with_pinned_model():
+    # rocky_consult must never rebuild the argv (PR #6 review): same helper, same deny-list.
+    cmd = rocky.coach_cmd("hello")
+    assert cmd[cmd.index("--model") + 1] == br.OPUS
+    assert cmd[cmd.index("--effort") + 1] == "high"
+    assert cmd[cmd.index("--disallowedTools") + 1] == br.BROKER_WRITE_TOOLS
+
+
+if __name__ == "__main__":
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn(); print("✓", name)
+            except Exception as e:  # noqa: BLE001
+                fails += 1; print("✗", name, "→", type(e).__name__, str(e)[:300])
+    sys.exit(1 if fails else 0)

@@ -15,13 +15,18 @@ from datetime import datetime
 
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from broker_read import CLAUDE, BROKER_WRITE_TOOLS  # noqa: E402 — single source of the deny-list
+from broker_read import read_only_cmd, OPUS  # noqa: E402 — single source of the deny-list + model policy
 PROMPT = """You are Rocky, the arena coach (load skill trading-arena-rocky). This is a PRE-TRADE COACH CONSULT, not your weekly review.
 Read Charlie's options proposal at {p}{t}, Beta's scorecard at /Users/johntytko/trading-arena/state/decisions/lessons.md, and Beta's open positions in /Users/johntytko/trading-arena/state/agent_beta/state.md.
 Coach on: (1) does this repeat a pattern the scorecard shows losing (e.g., buying into macro-driven selloffs, chasing a prior stop-out)? (2) is the max loss / position count sane given current equity and the open positions in state.md (read them; do not assume)? (3) is Charlie's enthusiasm backed by the numbers (EV, breakeven vs implied move, liquidity)? (4) one concrete adjustment if any (strike, width, size, expiry, wait for X).
 Do NOT place trades and do NOT edit any file. Under 200 words. End with exactly one line:
 COACH | <TICKER> | GO or ADJUST or PASS | <one-sentence reason or adjustment>"""
 RE = re.compile(r"^COACH\s*\|\s*([A-Z.\-]+)\s*\|\s*(GO|ADJUST|PASS)\s*\|\s*(.*)$", re.M)
+
+
+def coach_cmd(prompt):
+    """argv for Rocky's claude -p run: deny-list + pinned model (via read_only_cmd, never rebuilt)."""
+    return read_only_cmd(prompt, 15, model=OPUS, effort="high")
 
 
 def main():
@@ -31,7 +36,7 @@ def main():
     ap.add_argument("--judge-cmd", default="")   # testing hook
     a = ap.parse_args()
     prompt = PROMPT.format(p=a.proposal, t=f" (ticker {a.ticker})" if a.ticker else "")
-    cmd = a.judge_cmd.split() + [prompt] if a.judge_cmd else [CLAUDE, "-p", prompt, "--max-turns", "15", "--dangerously-skip-permissions", "--disallowedTools", BROKER_WRITE_TOOLS]
+    cmd = a.judge_cmd.split() + [prompt] if a.judge_cmd else coach_cmd(prompt)
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=290, cwd="/Users/johntytko/trading-arena").stdout
     except Exception:  # noqa: BLE001 — timeout, missing binary, any OSError → fail closed below

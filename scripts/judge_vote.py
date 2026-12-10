@@ -62,6 +62,9 @@ End your reply with EXACTLY ONE line of JSON and nothing after it:
 PREFLIGHT = "Preflight availability check. Reply with exactly: OK"
 
 JSON_RE = re.compile(r"\{[^{}]*\}")
+# Deliberately loose (PR #6 review): any call/put word plus option-ish prose escalates even a
+# stock thesis to the high tier (3× Fable). Conservative direction — costs extra Judge runs on
+# theses that merely mention "bid-ask spread" / "contracts", never under-judges. Accepted cost.
 OPTION_TERMS = re.compile(r"\b(calls?|puts?)\b[\s\S]*\b(strike|expir\w*|spread|debit|contracts?)\b"
                           r"|\b\d+(\.\d+)?[CP]\b", re.I)   # prose, or compact notation like "250C"
 VERDICT_HEADERS = ("JUDGE VERDICT", "CONSENSUS VERDICT")
