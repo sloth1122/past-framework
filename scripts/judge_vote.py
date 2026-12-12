@@ -235,8 +235,12 @@ def reject_early(a, stamp, reason):
 def judge(a, stamp):
     if a.instrument == "stock" and (a.notional is None or a.notional <= 0):
         return reject_early(a, stamp, "stock orders must pass a positive --notional (order size in USD) so the size tier can be checked")
+    if not Path(a.config).exists():
+        # an absent config must fail closed like a malformed one: with {} the size tier
+        # silently disappears and every stock trade is judged ROUTINE.
+        return reject_early(a, stamp, f"missing Judge config {a.config}")
     try:
-        cfg = json.loads(Path(a.config).read_text()) if Path(a.config).exists() else {}
+        cfg = json.loads(Path(a.config).read_text())
         if cfg.get("high_risk_notional_usd") is not None:
             float(cfg["high_risk_notional_usd"])
         rate = a.shadow_rate if a.shadow_rate is not None else float(cfg.get("shadow_rate", DEFAULT_SHADOW_RATE))

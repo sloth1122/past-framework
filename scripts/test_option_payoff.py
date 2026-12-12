@@ -33,6 +33,17 @@ def test_naked_short_call_max_loss_is_unlimited():
     assert a["max_loss"] == -float("inf") and o.money(a["max_loss"]) == "unlimited", a["max_loss"]
 
 
+def test_text_report_shows_computed_max_loss():
+    # naked short: the text Charlie/Beta read must say "unlimited", not the received credit
+    pos = spread(255.0, "2026-11-20"); pos["legs"] = [{**pos["legs"][1], "side": "sell"}]
+    t = o.text(pos, o.analyze(pos))
+    assert "Max loss: unlimited" in t, t
+    # defined-risk spread: computed max loss (−$450), separate from the cost line
+    pos2 = spread(255.0, "2026-11-20")
+    t2 = o.text(pos2, o.analyze(pos2))
+    assert "Cost: −$450" in t2 and "Max loss: −$450" in t2, t2
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

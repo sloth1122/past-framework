@@ -155,7 +155,7 @@ def text(pos, a):
     S = pos["spot"]
     out = [f"{pos['ticker']} — {legs_text(pos)} × {pos['quantity']}",
            f"Spot ${S:,.2f} ({pos.get('as_of','')}) · {a['dte']} DTE",
-           f"Cost (max loss): {money(-a['debit'])} · Max profit: {money(a['max_profit'])} · "
+           f"Cost: {money(-a['debit'])} · Max loss: {money(a['max_loss'])} · Max profit: {money(a['max_profit'])} · "
            f"Breakeven: {', '.join(f'${b:,.2f} ({(b/S-1)*100:+.1f}%)' for b in a['breakevens'])} · POP ≈{a['pop']*100:.0f}%",
            "", "```", f"{'At expiry':<12}{'Move':>7}{'P/L':>10}"]
     for x, pl in a["grid"]:

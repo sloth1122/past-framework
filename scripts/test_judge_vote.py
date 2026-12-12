@@ -43,11 +43,12 @@ OPTION = ["--ticker", "AMD", "--instrument", "option"]
 
 def run(args, plan=None, fable_down=False, fable_down_after=None,
         queue="## THESIS SUBMISSION — Beta — AMD (PENDING)\nbuy shares\n",
-        config=None, raw_config=None, shadow="0", seed_trades=0):
+        config=None, raw_config=None, shadow="0", seed_trades=0, write_config=True):
     d = Path(tempfile.mkdtemp())
     (d / "fake.py").write_text(FAKE)
     (d / "queue.md").write_text(queue)
-    (d / "cfg.json").write_text(raw_config if raw_config is not None else json.dumps(config or {}))
+    if write_config:
+        (d / "cfg.json").write_text(raw_config if raw_config is not None else json.dumps(config or {}))
     if seed_trades:
         (d / "votes").mkdir()
         (d / "votes" / "trades.jsonl").write_text("".join(
@@ -198,6 +199,13 @@ def test_malformed_config_is_logged_reject():
     p, calls, t, _ = run(OPTION, raw_config="{not json")
     assert p.returncode == 2 and "AMD: REJECTED" in p.stdout and "config" in p.stdout, p.stdout
     assert calls == [] and t[-1]["final"] == "REJECTED"
+
+
+def test_missing_config_is_logged_reject():
+    # an absent config used to fall back to {} — silently disabling the size tier
+    p, calls, t, _ = run(OPTION, write_config=False)
+    assert p.returncode == 2 and "AMD: REJECTED" in p.stdout and "config" in p.stdout, p.stdout
+    assert calls == [] and t[-1]["final"] == "REJECTED" and t[-1]["tier"] == "error"
 
 
 def test_shadow_is_logged_and_non_voting():
