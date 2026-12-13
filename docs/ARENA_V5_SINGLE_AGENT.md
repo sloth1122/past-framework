@@ -126,7 +126,7 @@ First scorecard (backfilled Aug 6–Oct 16): buys beat QQQ at 20 days 4 of 12, a
 
 ### v5.2 review round (Oct 24 2026) — standards, spec and architecture reviews
 
-- **One read-only broker path:** new `scripts/broker_read.py` holds the only copy of the broker deny-list. Charlie's quote pulls, the Daily Judge Audit's position check and Beta's own position pull used to run Claude with order-placing tools available, enforced only by the words "read-only". They now go through `broker_read.py`, and so do the Judge, Rocky and the health probe. A live test confirmed that `place_equity_order` does not exist in that session. Only Beta's order step, after a Judge APPROVED verdict, keeps write access.
+- **One read-only broker path:** new `scripts/broker_read.py` holds the only copy of the broker deny-list. Charlie's quote pulls, the Daily Judge Audit's position check and Beta's own position pull used to run Claude with order-placing tools available, enforced only by the words "read-only". They now go through `broker_read.py`, and so do the Judge, Rocky and the health probe. A live test confirmed that `place_equity_order` does not exist in that session. Only Beta's order step, after a Judge APPROVED verdict, keeps broker write access. Since the Dec 12 review round the read-only deny-list also covers Claude Code's own file-writing tools (`Write`/`Edit`/`MultiEdit`/`NotebookEdit`); `Bash` stays enabled on purpose (prompts shell out to `options_guard.py month`), so the deny-list is a strong guardrail, not an OS-level sandbox.
 - **Judge (spec gaps closed):**
   - `--time-sensitive`: a timeout rejects at once, with no re-run.
   - If Fable stops responding mid-run, the failed run's re-run uses Opus and is logged `failover`.

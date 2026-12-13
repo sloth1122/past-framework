@@ -42,8 +42,16 @@ def test_read_only_cmd_flags():
     cmd = br.read_only_cmd("hello", 12, model=br.OPUS, effort="high")
     assert cmd[cmd.index("--model") + 1] == br.OPUS
     assert cmd[cmd.index("--effort") + 1] == "high"
-    assert set(cmd[cmd.index("--disallowedTools") + 1].split(",")) == set(br.BROKER_WRITE_TOOLS.split(","))
+    assert set(cmd[cmd.index("--disallowedTools") + 1].split(",")) == set(br.DISALLOWED_TOOLS.split(","))
     assert "--dangerously-skip-permissions" in cmd
+
+
+def test_local_file_write_tools_denied():
+    # PR #6 review round 2 (Dec 12 2026): "read-only" callers must not keep
+    # Claude Code's own file-writing tools — only Beta's order step may write.
+    denied = set(br.DISALLOWED_TOOLS.split(","))
+    missing = {"Write", "Edit", "MultiEdit", "NotebookEdit"} - denied
+    assert not missing, f"file-writing tools missing from deny-list: {sorted(missing)}"
 
 
 def test_rocky_uses_read_only_cmd_with_pinned_model():
@@ -51,7 +59,7 @@ def test_rocky_uses_read_only_cmd_with_pinned_model():
     cmd = rocky.coach_cmd("hello")
     assert cmd[cmd.index("--model") + 1] == br.OPUS
     assert cmd[cmd.index("--effort") + 1] == "high"
-    assert cmd[cmd.index("--disallowedTools") + 1] == br.BROKER_WRITE_TOOLS
+    assert cmd[cmd.index("--disallowedTools") + 1] == br.DISALLOWED_TOOLS
 
 
 if __name__ == "__main__":

@@ -8,8 +8,13 @@ quotes/chains, the Daily Judge Audit, the Judge (judge_vote.py), Rocky
 
 The deny-list removes every tool that can change the account under BOTH
 Robinhood MCP registrations (claude.ai connector + local "robinhood-trading"
-server scoped to ~). Verified Oct 24 2026 that --disallowedTools holds even
-with --dangerously-skip-permissions (the tool disappears from the session).
+server scoped to ~), plus Claude Code's own file-writing tools
+(Write/Edit/MultiEdit/NotebookEdit) so read-only callers cannot rewrite
+state files (e.g. thesis_queue.md). Verified Oct 24 2026 that
+--disallowedTools holds even with --dangerously-skip-permissions (the tool
+disappears from the session). RESIDUAL GAP, accepted: Bash stays enabled
+(prompts shell out to scripts/options_guard.py month), so this is a strong
+guardrail, not an OS-level sandbox.
 
 CLI:
   broker_read.py [--max-turns 14] [--timeout 280] "<request>"
@@ -30,6 +35,10 @@ WRITE_TOOL_NAMES = (
 )
 SERVER_PREFIXES = ("mcp__claude_ai_Robinhood_trading__", "mcp__robinhood-trading__")
 BROKER_WRITE_TOOLS = ",".join(f"{srv}{t}" for srv in SERVER_PREFIXES for t in WRITE_TOOL_NAMES)
+# Claude Code's own file-writing tools — "read-only" callers must never rewrite
+# state files. Bash is deliberately NOT denied (options_guard.py month needs it).
+LOCAL_WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+DISALLOWED_TOOLS = BROKER_WRITE_TOOLS + "," + ",".join(LOCAL_WRITE_TOOLS)
 PREFIX = ("READ-ONLY broker request: never place, cancel, modify or exercise any order "
           "(those tools are disabled in this session). ")
 
@@ -42,7 +51,7 @@ def read_only_cmd(prompt, max_turns=14, model=None, effort=None):
     if effort:
         cmd += ["--effort", effort]
     return cmd + ["--max-turns", str(max_turns), "--dangerously-skip-permissions",
-                  "--disallowedTools", BROKER_WRITE_TOOLS]
+                  "--disallowedTools", DISALLOWED_TOOLS]
 
 
 def main():

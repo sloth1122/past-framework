@@ -87,9 +87,11 @@ def atomic_write(p, text):
 def cmd_log(a):
     D.mkdir(parents=True, exist_ok=True)
     a.agent = a.agent.strip().lower()   # scorecards filter on "beta"/"charlie"
+    a.ticker = a.ticker.upper()         # id must match the uppercased stored ticker:
+    # "amd" and "AMD" logged the same day are ONE decision, not two (double-counts the scorecard).
     # agent is part of the id: Charlie logs every proposal as "buy"; Beta adopting
     # the same ticker the same day must not be dropped as a duplicate.
-    rec = {"id": f"{a.date}-{a.agent}-{a.ticker}-{a.action}", "date": a.date, "ticker": a.ticker.upper(),
+    rec = {"id": f"{a.date}-{a.agent}-{a.ticker}-{a.action}", "date": a.date, "ticker": a.ticker,
            "action": a.action, "reason": a.reason, "agent": a.agent, "scores": {}}
     with ledger_lock():
         if any(r["id"] == rec["id"] for r in load(LEDGER)):

@@ -82,7 +82,7 @@ def test_zero_active_crons_is_unverified_not_on_policy():
 def test_judge_models_come_from_judge_vote():
     import judge_vote
     assert h.JUDGE_HIGH == judge_vote.FABLE and h.JUDGE_ROUTINE == judge_vote.ROUTINE_MODEL
-    assert h.SHARED_IMPORT_ERROR is None and "place_option_order" in h.BROKER_WRITE_TOOLS
+    assert h.SHARED_IMPORT_ERROR is None and "place_option_order" in h.DISALLOWED_TOOLS
 
 
 if __name__ == "__main__":

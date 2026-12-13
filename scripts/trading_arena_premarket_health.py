@@ -30,7 +30,7 @@ import datetime
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/Users/johntytko/trading-arena/scripts"]
 try:
     from arena_account import arena_account_last4
-    from broker_read import BROKER_WRITE_TOOLS
+    from broker_read import DISALLOWED_TOOLS
     import judge_vote as _jv
     JUDGE_HIGH, JUDGE_ROUTINE, JUDGE_SHADOW_DEFAULT = _jv.FABLE, _jv.ROUTINE_MODEL, _jv.DEFAULT_SHADOW_RATE
     JUDGE_CONFIG = str(_jv.CONFIG)
@@ -38,7 +38,7 @@ try:
 except Exception as _e:  # noqa: BLE001 — reported as an alert in main()
     SHARED_IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
     arena_account_last4 = lambda: ""  # noqa: E731 — probe then reports "not configured"
-    BROKER_WRITE_TOOLS = None
+    DISALLOWED_TOOLS = None
     JUDGE_HIGH = JUDGE_ROUTINE = "unknown (judge_vote.py not importable)"
     JUDGE_SHADOW_DEFAULT, JUDGE_CONFIG = 0.10, ""
 
@@ -204,7 +204,7 @@ def check_model_pins(jobs_path=HERMES_JOBS, config_path=HERMES_CONFIG):
 def test_robinhood_mcp():
     """Quick Robinhood MCP test via claude -p (read-only account check)."""
     last4 = arena_account_last4()
-    if not last4 or BROKER_WRITE_TOOLS is None:
+    if not last4 or DISALLOWED_TOOLS is None:
         alert("WARNING: arena account not configured (set ARENA_ACCOUNT_LAST4 or "
               "state/arena_account_last4) — Robinhood MCP probe skipped.")
         return
@@ -216,7 +216,7 @@ def test_robinhood_mcp():
         result = subprocess.run(
             [CLAUDE_BIN, "-p", cmd,
              "--max-turns", "10", "--dangerously-skip-permissions",
-             "--disallowedTools", BROKER_WRITE_TOOLS],
+             "--disallowedTools", DISALLOWED_TOOLS],
             capture_output=True, text=True, timeout=180
         )
         if result.returncode != 0:
