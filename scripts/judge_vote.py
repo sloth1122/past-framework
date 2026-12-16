@@ -279,9 +279,14 @@ def judge(a, stamp):
                                                 "time_sensitive": a.time_sensitive, "shadow": shadow_state})
     shadow_line = None
     if shadow:
-        agree = None if shadow["invalid"] else (shadow["vote"] == "approve") == (final == "APPROVED")
+        # A transport-killed Fable run forces `final` REJECTED without being a judgment:
+        # don't score the shadow vote against it, or the agreement rate measures transport
+        # reliability, not judgment (the 50-comparison milestone John acts on).
+        panel_valid = len(valid) == runs
+        agree = None if (shadow["invalid"] or not panel_valid) else (shadow["vote"] == "approve") == (final == "APPROVED")
         append_jsonl(a.votes_dir / "shadow.jsonl", {"ts": stamp, "ticker": a.ticker, "fable_final": final,
                                                     "opus_vote": shadow["vote"], "invalid": shadow["invalid"],
+                                                    "invalid_panel": not panel_valid,
                                                     "agree": agree})
         shadow_line = (f"- Shadow (non-voting) Opus 5.5: {shadow['vote'] or 'invalid (' + shadow['invalid'] + ')'}"
                        + ("" if agree is None else f" → {'agrees' if agree else 'DISAGREES'} with the verdict"))

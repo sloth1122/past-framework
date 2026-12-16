@@ -70,5 +70,26 @@ errs = g.check({**base, "legs": [call(250, "buy")]}, today=T)
 ok = any("not configured" in e for e in errs); fails += not ok
 print(("✓" if ok else "✗"), "unconfigured account BLOCKs")
 os.environ["ARENA_ACCOUNT_LAST4"], arena_account.STATE_FILE, arena_account.FALLBACK_FILE = saved_env, saved_file, saved_fb
-print(f"\n{len(cases)+2-fails}/{len(cases)+2} passed")
+# malformed order JSON must print BLOCK (exit 2), never a bare traceback (PR #6 LLM review, Dec 15 2026)
+import json as _json, subprocess as _sp, tempfile as _tf
+_bad_dir = Path(_tf.mkdtemp())
+for _name, _order in [("non-integer quantity", {**base, "quantity": "lots", "legs": [call(250, "buy")]}),
+                      ("spread leg missing strike", {**base, "direction": "debit",
+                                                     "legs": [dict(call(250, "buy"), strike=None),
+                                                              dict(call(270, "sell"), strike=None)]})]:
+    _f = _bad_dir / "bad.json"
+    _f.write_text(_json.dumps(_order))
+    _r = _sp.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "options_guard.py"),
+                  "check", "--order", str(_f)], capture_output=True, text=True)
+    ok = _r.returncode == 2 and _r.stdout.startswith("BLOCK — malformed order JSON")
+    fails += not ok
+    print(("✓" if ok else "✗"), _name, "" if ok else f"→ rc={_r.returncode} out={_r.stdout!r} err={_r.stderr[:160]!r}")
+# unparseable JSON text
+_f = _bad_dir / "bad.json"; _f.write_text("{not json")
+_r = _sp.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "options_guard.py"),
+              "check", "--order", str(_f)], capture_output=True, text=True)
+ok = _r.returncode == 2 and _r.stdout.startswith("BLOCK — malformed order JSON")
+fails += not ok
+print(("✓" if ok else "✗"), "unparseable JSON file", "" if ok else f"→ rc={_r.returncode} out={_r.stdout!r} err={_r.stderr[:160]!r}")
+print(f"\n{len(cases)+5-fails}/{len(cases)+5} passed")
 sys.exit(1 if fails else 0)

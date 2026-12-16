@@ -216,6 +216,16 @@ def test_shadow_is_logged_and_non_voting():
     assert s[-1]["agree"] is False and s[-1]["fable_final"] == "APPROVED"
 
 
+def test_shadow_not_scored_when_a_fable_run_is_invalid():
+    """A transport-killed panel must not count as an Opus disagreement (PR #6 LLM review, Dec 15 2026)."""
+    p, _, t, d = run(OPTION, plan={"r3": ["garbage", "garbage"], "shadow": ["approve"]}, shadow="1")
+    assert p.returncode == 2 and "DISAGREES" not in p.stdout, (p.stdout, p.stderr)
+    assert t[-1]["invalid_runs"] == 1 and t[-1]["final"] == "REJECTED", t
+    s = [json.loads(l) for l in (d / "votes" / "shadow.jsonl").read_text().splitlines()]
+    assert s[-1]["agree"] is None and s[-1]["invalid_panel"] is True, s
+    assert s[-1]["opus_vote"] == "approve" and s[-1]["fable_final"] == "REJECTED", s
+
+
 def test_shadow_sampling_is_about_ten_percent():
     rnd = random.Random(7)  # noqa: S311 — deterministic test sampling
     hits = sum(jv.shadow_sampled(0.10, rnd.random) for _ in range(20000))

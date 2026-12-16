@@ -170,9 +170,17 @@ def main():
     if a.cmd == "month":
         print(f"options premium used {date.today():%Y-%m}: ${month_used():,.2f} of ${MONTHLY_CAP:,.0f}")
         return 0
-    o = json.loads(Path(a.order).read_text())
+    try:
+        o = json.loads(Path(a.order).read_text())
+    except Exception as e:  # noqa: BLE001 — unreadable/unparseable order file BLOCKs a check, never a traceback
+        if a.cmd == "check":
+            print(f"BLOCK — malformed order JSON: {type(e).__name__}: {e}"); return 2
+        raise
     if a.cmd == "check":
-        errs = check(o)
+        try:
+            errs = check(o)
+        except Exception as e:  # noqa: BLE001 — malformed order JSON must print BLOCK, not a bare traceback
+            print(f"BLOCK — malformed order JSON: {type(e).__name__}: {e}"); return 2
         if errs:
             print("BLOCK — " + "; ".join(errs)); return 2
         kind = "EXIT" if {l["position_effect"] for l in o["legs"]} == {"close"} else "OPEN"
