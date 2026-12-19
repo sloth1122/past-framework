@@ -18,7 +18,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - `charlie_vol_snapshot.py`: a missing VIX3M/VIX9D quote no longer reports "VIX fetch failed" and discards the VIX level.
 
 ### Tests
-- `test_judge_vote.py` 13/13 · `test_options_guard.py` 26/26 · `test_option_payoff.py` 4/4 · `test_charlie_vol_snapshot.py` 4/4 · `test_premarket_health.py` 6/6.
+- `test_judge_vote.py` 30/30 · `test_options_guard.py` 30/30 · `test_option_payoff.py` 5/5 · `test_charlie_vol_snapshot.py` 5/5 · `test_premarket_health.py` 11/11.
 
 See `docs/ARENA_V5_SINGLE_AGENT.md` § v5.2.
 

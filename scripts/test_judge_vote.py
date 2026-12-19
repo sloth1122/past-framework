@@ -257,6 +257,35 @@ def test_milestone_announced_once():
     assert "MILESTONE" not in p2.stdout and "High-risk trades judged: 51" in p2.stdout, p2.stdout
 
 
+def test_judge_cmd_denies_bash():
+    # PR #6 llm review (Dec 18): the Judge reads thesis_queue.md, which Beta writes —
+    # an injected thesis must not be able to tell the Judge to shell out. Bash is
+    # denied per-call on top of the shared deny-list; the model pin still applies.
+    import broker_read as br
+    cmd = jv.build_cmd(jv.OPUS, "prompt text", "")
+    denied = set(cmd[cmd.index("--disallowedTools") + 1].split(","))
+    assert "Bash" in denied and denied >= set(br.DISALLOWED_TOOLS.split(",")), sorted(denied)
+    assert cmd[cmd.index("--model") + 1] == jv.OPUS and cmd[cmd.index("--effort") + 1] == "high"
+
+
+def test_premium_line_injected_and_fail_closed():
+    # The runner computes the month figure — with Bash denied the Judge cannot
+    # run options_guard.py month itself. An unreadable ledger must say REJECT.
+    saved = jv.month_used
+    try:
+        jv.month_used = lambda today=None: 300.0
+        line = jv.premium_line()
+        assert "$300.00" in line and "1,500" in line, line
+        def boom(today=None):
+            raise ValueError("corrupt ledger")
+        jv.month_used = boom
+        line = jv.premium_line()
+        assert "UNAVAILABLE" in line and "REJECT" in line, line
+        assert jv.PROMPT.format(ticker="X", queue="q", label="l", run_id="r", premium_line=line)
+    finally:
+        jv.month_used = saved
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

@@ -62,6 +62,16 @@ def test_rocky_uses_read_only_cmd_with_pinned_model():
     assert cmd[cmd.index("--disallowedTools") + 1] == br.DISALLOWED_TOOLS
 
 
+def test_extra_disallowed_appends_without_touching_shared_list():
+    # PR #6 llm review (Dec 18): the Judge denies Bash per-call on top of the
+    # shared deny-list; other callers (and DISALLOWED_TOOLS itself) stay unchanged.
+    base = set(br.DISALLOWED_TOOLS.split(","))
+    assert "Bash" not in base
+    cmd = br.read_only_cmd("hello", 12, model=br.OPUS, effort="high", extra_disallowed=("Bash",))
+    denied = set(cmd[cmd.index("--disallowedTools") + 1].split(","))
+    assert denied == base | {"Bash"}, sorted(denied ^ (base | {"Bash"}))
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

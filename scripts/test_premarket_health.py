@@ -85,6 +85,29 @@ def test_judge_models_come_from_judge_vote():
     assert h.SHARED_IMPORT_ERROR is None and "place_option_order" in h.DISALLOWED_TOOLS
 
 
+def test_mcp_probe_uses_shared_read_only_cmd():
+    # PR #6 llm review (Dec 18): the probe must not hand-build argv — it goes
+    # through broker_read.read_only_cmd so the policy model pin can never drift.
+    import types
+    calls = []
+    class R:
+        returncode, stdout, stderr = 0, "Buying power: $12,345.67", ""
+    saved, saved_last4 = h.subprocess, h.arena_account_last4
+    try:
+        h.subprocess = types.SimpleNamespace(run=lambda cmd, **kw: (calls.append(cmd), R())[1],
+                                             TimeoutExpired=Exception)
+        h.arena_account_last4 = lambda: "TEST"
+        h.alerts.clear()
+        h.test_robinhood_mcp()
+    finally:
+        h.subprocess, h.arena_account_last4 = saved, saved_last4
+        h.alerts.clear()
+    assert calls and not h.alerts, h.alerts
+    cmd = calls[0]
+    assert cmd[cmd.index("--model") + 1] == "claude-opus-5-5", cmd
+    assert cmd[cmd.index("--effort") + 1] == "high", cmd
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

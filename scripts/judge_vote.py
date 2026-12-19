@@ -43,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from broker_read import read_only_cmd  # noqa: E402 — single source of the deny-list
+from options_guard import MONTHLY_CAP, month_used  # noqa: E402
 
 FABLE = "claude-fable-5-1"
 OPUS = "claude-opus-5-5"
@@ -55,8 +56,8 @@ VOTES_DIR = Path("/Users/johntytko/trading-arena/state/judge_votes")
 CONFIG = Path("/Users/johntytko/trading-arena/state/judge_config.json")
 
 PROMPT = """You are the Trade Judge (load skill trade-judge, including its ARENA v5 block). Evaluate ONLY the PENDING thesis for {ticker} in the queue at {queue}; ignore other tickers. This is an independent run ({label}); do not look for or read any other run's vote.
-Run the full checklist with your OWN data pulls (Robinhood connector, read-only): sizing (≤30% equity, dollar risk ≤3% equity, gap risk if earnings inside the hold), 2×ATR(14) stop recomputed, dated catalyst ≤30 trading days, the REQUIRED bear case (real news only — lawsuits, CEO exits, lost customers, guidance cuts, financing stress; reject theses whose bear case is generic "AI bubble" talk or missing), R/R ≥ 2.0, IPO ban, limited-margin limits (no borrowing/shorting/naked options). For OPTION theses also run the trade-judge options checklist (buy-only single leg or 2-leg debit vertical with ratio 1, direction vs thesis, max loss ≤ 3% equity, ≤ $1,500/month premium, expiry 7–60 days after the catalyst or the capitol_cluster exception, limit ≤ mid from your own chain pull, exit plan).
-Do NOT edit the queue file and do NOT place, cancel or modify any order.
+Run the full checklist with your OWN data pulls (Robinhood connector, read-only): sizing (≤30% equity, dollar risk ≤3% equity, gap risk if earnings inside the hold), 2×ATR(14) stop recomputed, dated catalyst ≤30 trading days, the REQUIRED bear case (real news only — lawsuits, CEO exits, lost customers, guidance cuts, financing stress; reject theses whose bear case is generic "AI bubble" talk or missing), R/R ≥ 2.0, IPO ban, limited-margin limits (no borrowing/shorting/naked options). For OPTION theses also run the trade-judge options checklist (buy-only single leg or 2-leg debit vertical with ratio 1, direction vs thesis, max loss ≤ 3% equity, ≤ $1,500/month premium — used so far this month: {premium_line}; expiry 7–60 days after the catalyst or the capitol_cluster exception, limit ≤ mid from your own chain pull, exit plan).
+Do NOT edit the queue file and do NOT place, cancel or modify any order. Bash is disabled in this run — never shell out; the premium figure was computed for you by the runner.
 End your reply with EXACTLY ONE line of JSON and nothing after it:
 {{"run_id": "{run_id}", "vote": "approve or reject", "reason": "<one sentence, no braces>"}}"""
 PREFLIGHT = "Preflight availability check. Reply with exactly: OK"
@@ -115,7 +116,11 @@ def shadow_sampled(rate, draw=random.random):
 def build_cmd(model, prompt, judge_cmd, max_turns=25):
     if judge_cmd:                                   # testing hook
         return judge_cmd.split() + ["--model", model, prompt]
-    return read_only_cmd(prompt, max_turns, model=model, effort="high")
+    # Bash denied (PR #6 llm review): the Judge reads thesis_queue.md, which Beta
+    # writes — an injected thesis must not be able to tell the Judge to shell out.
+    # The one legitimate shell-out (options_guard.py month) is computed by the
+    # runner and injected into PROMPT instead (premium_line).
+    return read_only_cmd(prompt, max_turns, model=model, effort="high", extra_disallowed=("Bash",))
 
 
 def call(model, prompt, judge_cmd, cwd, timeout, max_turns=25):
@@ -160,11 +165,24 @@ def parse_vote(out, run_id, rc=0):
     return votes.pop(), str(objs[-1].get("reason", "")).strip(), None
 
 
+def premium_line():
+    """Monthly premium figure injected into PROMPT (Judge runs with Bash disabled,
+    so it cannot run options_guard.py month itself). Fail-closed wording: an
+    unreadable ledger tells the Judge to reject, never to guess."""
+    try:
+        return f"${month_used():,.2f} used of the ${MONTHLY_CAP:,.0f} cap"
+    except Exception as e:  # noqa: BLE001 — unreadable ledger is a prompt state, not a crash
+        return (f"UNAVAILABLE ({type(e).__name__}: unreadable state/options_premium.jsonl) — "
+                "read that ledger yourself and REJECT any option thesis you cannot verify "
+                "against the $1,500 monthly cap")
+
+
 def judge_run(run_id, label, model, a, stamp):
     """One run of the Judge with at most one re-run on an invalid vote.
     A Fable run that times out or crashes re-checks Fable; if it is down, the re-run uses
     Opus 5.5 (failover). With --time-sensitive a timeout is final (no re-run)."""
-    prompt = PROMPT.format(ticker=a.ticker, queue=a.queue, label=label, run_id=run_id)
+    prompt = PROMPT.format(ticker=a.ticker, queue=a.queue, label=label, run_id=run_id,
+                           premium_line=premium_line())
     vote = reason = why = None
     failover = False
     for attempt in (1, 2):

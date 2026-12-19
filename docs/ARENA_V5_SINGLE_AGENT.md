@@ -94,7 +94,7 @@ Source: TauricResearch/TradingAgents v0.7.0 (Apache-2.0) and replications (Kovia
 | Risk-tiered Judge (v5.2 replaces the 3-vote-for-everything design) | `scripts/judge_vote.py` — ONE Judge: high-risk = 3 Fable 5.1 runs, unanimous; routine = 1 Opus 5.5 run; JSON vote per run_id; fail-closed | `state/judge_votes/` |
 | Required real-news bear case | Beta template field; Judge rejects generic "AI bubble" | Beta + Judge SKILL |
 | Slippage + honest backtests | `decision_ledger.py slip`; backtests = next-open fills, costs, bootstrap range | `state/decisions/slippage.jsonl` |
-| Options ON for Beta (buy calls/puts, debit verticals) | `scripts/options_guard.py` (26/26 tests), high-risk Judge (3 Fable 5.1 runs), review shows debit | `state/options_premium.jsonl` |
+| Options ON for Beta (buy calls/puts, debit verticals) | `scripts/options_guard.py` (30/30 tests), high-risk Judge (3 Fable 5.1 runs), review shows debit | `state/options_premium.jsonl` |
 
 First scorecard (backfilled Aug 6–Oct 16): buys beat QQQ at 20 days 4 of 12, avg −5.8 pts. Tests: judge_vote mixed vote (2/3 → REJECTED), fail-closed, live 3-Judge run (3/3, 94 s). Bet size confirmed by John: ≤ 30% of equity (~$2,900), risk ≤ 3% (~$290).
 
@@ -126,7 +126,7 @@ First scorecard (backfilled Aug 6–Oct 16): buys beat QQQ at 20 days 4 of 12, a
 
 ### v5.2 review round (Oct 24 2026) — standards, spec and architecture reviews
 
-- **One read-only broker path:** new `scripts/broker_read.py` holds the only copy of the broker deny-list. Charlie's quote pulls, the Daily Judge Audit's position check and Beta's own position pull used to run Claude with order-placing tools available, enforced only by the words "read-only". They now go through `broker_read.py`, and so do the Judge, Rocky and the health probe. A live test confirmed that `place_equity_order` does not exist in that session. Only Beta's order step, after a Judge APPROVED verdict, keeps broker write access. Since the Dec 12 review round the read-only deny-list also covers Claude Code's own file-writing tools (`Write`/`Edit`/`MultiEdit`/`NotebookEdit`); `Bash` stays enabled on purpose (prompts shell out to `options_guard.py month`), so the deny-list is a strong guardrail, not an OS-level sandbox.
+- **One read-only broker path:** new `scripts/broker_read.py` holds the only copy of the broker deny-list. Charlie's quote pulls, the Daily Judge Audit's position check and Beta's own position pull used to run Claude with order-placing tools available, enforced only by the words "read-only". They now go through `broker_read.py`, and so do the Judge, Rocky and the health probe. A live test confirmed that `place_equity_order` does not exist in that session. Only Beta's order step, after a Judge APPROVED verdict, keeps broker write access. Since the Dec 12 review round the read-only deny-list also covers Claude Code's own file-writing tools (`Write`/`Edit`/`MultiEdit`/`NotebookEdit`); `Bash` stays enabled for callers that shell out to `options_guard.py month`; since the Dec 18 review round the Judge itself runs with `Bash` denied (the runner computes the monthly premium figure and injects it into the prompt — the Judge reads an agent-written queue and must never be talked into a shell). The deny-list is a strong guardrail, not an OS-level sandbox.
 - **Judge (spec gaps closed):**
   - `--time-sensitive`: a timeout rejects at once, with no re-run.
   - If Fable stops responding mid-run, the failed run's re-run uses Opus and is logged `failover`.
@@ -137,12 +137,12 @@ First scorecard (backfilled Aug 6–Oct 16): buys beat QQQ at 20 days 4 of 12, a
   - Milestones are announced once ("MILESTONE — REPORT TO JOHN"), and Beta copies them into its Telegram report.
   - A stock order without `--notional`, a malformed config, or any internal error produces a logged REJECTED verdict.
   - Option terms in the thesis escalate the tier even without a PENDING tag.
-  - 24 tests.
+  - 30 tests.
 - **Health check:**
   - Judge model names come from `judge_vote.py` (no second copy), and the shadow rate from the Judge config.
   - 0 active agent crons is UNVERIFIED, not "on policy".
   - Missing shared modules raise a CRITICAL alert instead of a silent fallback.
-  - 10 tests, which pass with and without PyYAML.
+  - 11 tests, which pass with and without PyYAML.
 - **Rocky:** any error, not only a timeout, fails closed to PASS.
 - **`robinhood_trade.py`:** stopped calling the arena account a "CASH account". It is limited margin and never borrows.
 - **Open decisions:**
