@@ -25,8 +25,11 @@ RE = re.compile(r"^COACH\s*\|\s*([A-Z.\-]+)\s*\|\s*(GO|ADJUST|PASS)\s*\|\s*(.*)$
 
 
 def coach_cmd(prompt):
-    """argv for Rocky's claude -p run: deny-list + pinned model (via read_only_cmd, never rebuilt)."""
-    return read_only_cmd(prompt, 15, model=OPUS, effort="high")
+    """argv for Rocky's claude -p run: deny-list + pinned model (via read_only_cmd, never rebuilt).
+    Bash denied per-call (PR #6 llm review): Rocky reads Charlie's agent-written proposal
+    (may carry web-sourced text) and its prompt never shells out — with Bash available a
+    shell could append to any state file, including the thesis queue Beta reads next."""
+    return read_only_cmd(prompt, 15, model=OPUS, effort="high", extra_disallowed=("Bash",))
 
 
 def main():

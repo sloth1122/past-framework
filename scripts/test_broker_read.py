@@ -55,11 +55,15 @@ def test_local_file_write_tools_denied():
 
 
 def test_rocky_uses_read_only_cmd_with_pinned_model():
-    # rocky_consult must never rebuild the argv (PR #6 review): same helper, same deny-list.
+    # rocky_consult must never rebuild the argv (PR #6 review): same helper, same deny-list,
+    # plus per-call Bash denial (PR #6 llm review Dec 21 — Rocky reads Charlie's
+    # agent-written proposal, same injection surface as the Judge).
     cmd = rocky.coach_cmd("hello")
     assert cmd[cmd.index("--model") + 1] == br.OPUS
     assert cmd[cmd.index("--effort") + 1] == "high"
-    assert cmd[cmd.index("--disallowedTools") + 1] == br.DISALLOWED_TOOLS
+    denied = set(cmd[cmd.index("--disallowedTools") + 1].split(","))
+    base = set(br.DISALLOWED_TOOLS.split(","))
+    assert denied == base | {"Bash"}, sorted(denied ^ (base | {"Bash"}))
 
 
 def test_extra_disallowed_appends_without_touching_shared_list():

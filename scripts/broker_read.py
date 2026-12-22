@@ -13,11 +13,11 @@ server scoped to ~), plus Claude Code's own file-writing tools
 state files (e.g. thesis_queue.md). Verified Oct 24 2026 that
 --disallowedTools holds even with --dangerously-skip-permissions (the tool
 disappears from the session). RESIDUAL GAP, accepted: Bash stays enabled for
-callers that shell out to scripts/options_guard.py month; the Judge — the one
-caller that reads an agent-written file (thesis_queue.md) — passes
-extra_disallowed=("Bash",) instead, and judge_vote.py injects the monthly
-premium figure into its prompt. Still a strong guardrail, not an OS-level
-sandbox.
+callers that shell out to scripts/options_guard.py month; the callers that read
+an agent-written file — the Judge (thesis_queue.md) and Rocky (Charlie's
+proposal) — pass extra_disallowed=("Bash",) instead, and judge_vote.py injects
+the monthly premium figure into the Judge's prompt. Still a strong guardrail,
+not an OS-level sandbox.
 
 CLI:
   broker_read.py [--max-turns 14] [--timeout 280] "<request>"
@@ -40,7 +40,7 @@ SERVER_PREFIXES = ("mcp__claude_ai_Robinhood_trading__", "mcp__robinhood-trading
 BROKER_WRITE_TOOLS = ",".join(f"{srv}{t}" for srv in SERVER_PREFIXES for t in WRITE_TOOL_NAMES)
 # Claude Code's own file-writing tools — "read-only" callers must never rewrite
 # state files. Bash stays enabled in the shared list (some callers shell out to
-# options_guard.py month); the Judge denies it per-call via extra_disallowed.
+# options_guard.py month); the Judge and Rocky deny it per-call via extra_disallowed.
 LOCAL_WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 DISALLOWED_TOOLS = BROKER_WRITE_TOOLS + "," + ",".join(LOCAL_WRITE_TOOLS)
 PREFIX = ("READ-ONLY broker request: never place, cancel, modify or exercise any order "
