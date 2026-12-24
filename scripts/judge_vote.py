@@ -67,6 +67,7 @@ JSON_RE = re.compile(r"\{[^{}]*\}")
 # stock thesis to the high tier (3× Fable). Conservative direction — costs extra Judge runs on
 # theses that merely mention "bid-ask spread" / "contracts", never under-judges. Accepted cost.
 OPTION_TERMS = re.compile(r"\b(calls?|puts?)\b[\s\S]*\b(strike|expir\w*|spread|debit|contracts?)\b"
+                          r"|\b\d+(\.\d+)?\s+(calls?|puts?)\b"      # "250 call", "500 puts"
                           r"|\b\d+(\.\d+)?[CP]\b", re.I)   # prose, or compact notation like "250C"
 VERDICT_HEADERS = ("JUDGE VERDICT", "CONSENSUS VERDICT")
 

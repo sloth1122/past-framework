@@ -84,6 +84,17 @@ def atomic_write(p, text):
         raise
 
 
+def iso_date(s):
+    """argparse type: reject malformed --date before it is appended.
+    cmd_score runs date.fromisoformat on every stored row — one bad row
+    written now breaks the 6:50 score cron forever."""
+    try:
+        date.fromisoformat(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected ISO date YYYY-MM-DD, got {s!r}")
+    return s
+
+
 def cmd_log(a):
     D.mkdir(parents=True, exist_ok=True)
     a.agent = a.agent.strip().lower()   # scorecards filter on "beta"/"charlie"
@@ -204,11 +215,11 @@ def write_lessons(rows):
 def main():
     ap = argparse.ArgumentParser()
     sp = ap.add_subparsers(dest="cmd", required=True)
-    l = sp.add_parser("log"); l.add_argument("--date", default=str(date.today())); l.add_argument("--ticker", required=True)
+    l = sp.add_parser("log"); l.add_argument("--date", default=str(date.today()), type=iso_date); l.add_argument("--ticker", required=True)
     l.add_argument("--action", required=True, choices=["buy", "hold", "pass", "sell", "core_buy", "core_sell"])
     l.add_argument("--reason", required=True); l.add_argument("--agent", default="beta")
     s = sp.add_parser("score"); s.add_argument("--verbose", action="store_true")
-    p = sp.add_parser("slip"); p.add_argument("--date", required=True); p.add_argument("--ticker", required=True)
+    p = sp.add_parser("slip"); p.add_argument("--date", required=True, type=iso_date); p.add_argument("--ticker", required=True)
     p.add_argument("--stop", type=float, required=True); p.add_argument("--fill", type=float, required=True)
     p.add_argument("--shares", type=float, required=True); p.add_argument("--note", default="")
     a = ap.parse_args()

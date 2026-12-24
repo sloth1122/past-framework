@@ -59,7 +59,7 @@ This means:
 
 ## SHARED ACCOUNT: Position Attribution
 
-**Critical change**: Both agents trade in the SAME Robinhood account (••••XXXX). You must attribute each position to the correct agent.
+**Critical change**: Both agents trade in the SAME Robinhood account (••••XXXX). You must attribute each position to the correct agent. *(Superseded in ARENA v5: Alpha is retired — Beta is the only active agent; keep attributing any legacy Alpha positions until they are closed.)*
 
 ### How Attribution Works
 1. Pull ALL positions from Robinhood via `get_equity_positions` — this shows every position in the shared account
@@ -267,9 +267,7 @@ If the thesis is an options trade, run these ADDITIONAL checks:
 - For long puts/calls: max loss = full premium paid. Does the agent have the capital?
   - Alpha: max premium $500 (20% of $2,500)
   - Beta: max loss per options bet ≤ 3% of current equity and ≤ $1,500 new premium per month (ARENA v5 options checklist). *(Superseded: $250 / 10% of $2,500.)*
-- For cash-secured puts: max loss = (strike - premium) × 100 × contracts. Is the collateral within the agent's $2,500 allocation?
-  - Both agents: max collateral $500 (strike × 100 must be ≤ $500, meaning strike ≤ $5/share OR use cheaper underlyings)
-  - **Red flag**: collateral exceeds $500 for cash-secured puts
+- For cash-secured puts: *(Superseded in ARENA v5: cash-secured puts are NOT allowed — REJECT per item (d) below and the Options checklist at the top. The old $500 collateral sizing no longer applies.)*
 - **Red flag**: options position would exceed the agent's allocation
 
 **d. Options Risk/Reward**
