@@ -91,7 +91,7 @@ def iso_date(s):
     try:
         date.fromisoformat(s)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"expected ISO date YYYY-MM-DD, got {s!r}")
+        raise argparse.ArgumentTypeError(f"expected ISO date YYYY-MM-DD, got {s!r}") from None
     return s
 
 
