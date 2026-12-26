@@ -193,7 +193,7 @@ Each agent has a PAST Index — a quantified personality profile (Likert 1-7) th
 
 **Beta's PAST Index (read from skill file — trading-arena-beta/SKILL.md is the sole source of truth; values below synced Oct 14 2026):**
 - Risk tolerance 5/7 → sizing per the ARENA v5 block (≤ 30% equity per bet, ≤ 3% equity risk, 2×ATR stop 5–20%, max 3 event bets + core). *(Superseded: 25%/$625, 10% stop, 5 positions.)*
-- Conviction 6/7 → Exits on thesis breaks only, not price (10% hard stop still binds)
+- Conviction 6/7 → Exits on thesis breaks only, not price (2×ATR stop per the ARENA v5 block still binds)
 - Technical focus 2/7 → Thesis-driven, not RSI
 - Sector specialization 7/7 → AI infrastructure only
 

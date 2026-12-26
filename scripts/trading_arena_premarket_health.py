@@ -114,9 +114,17 @@ def check_claude_oauth_and_connectivity():
 def test_claude_connectivity():
     """Minimal claude -p call. Verifies OAuth auto-refresh. True if Claude works."""
     try:
+        # PR #6 llm review (Dec 25): route through the shared read_only_cmd so this probe,
+        # like every other claude call, pins the policy model + deny-list. If the shared
+        # module failed to import, fall back to the bare probe (the import failure is
+        # alerted separately in main()).
+        if read_only_cmd is not None:
+            argv = read_only_cmd("Reply with exactly: OK", 1, model=OPUS, effort="high")
+        else:
+            argv = [CLAUDE_BIN, "-p", "Reply with exactly: OK",
+                    "--max-turns", "1", "--dangerously-skip-permissions"]
         result = subprocess.run(
-            [CLAUDE_BIN, "-p", "Reply with exactly: OK",
-             "--max-turns", "1", "--dangerously-skip-permissions"],
+            argv,
             capture_output=True, text=True, timeout=CLAUDE_TIMEOUT
         )
         return result.returncode == 0 and "OK" in result.stdout.upper()

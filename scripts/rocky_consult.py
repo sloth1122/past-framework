@@ -41,7 +41,10 @@ def main():
     prompt = PROMPT.format(p=a.proposal, t=f" (ticker {a.ticker})" if a.ticker else "")
     cmd = a.judge_cmd.split() + [prompt] if a.judge_cmd else coach_cmd(prompt)
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=290, cwd="/Users/johntytko/trading-arena").stdout
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=290, cwd="/Users/johntytko/trading-arena")
+        # PR #6 llm review (Dec 25): a crashed run's output is not trusted even if it printed a
+        # COACH line — same rule as judge_vote.parse_vote (non-zero exit ⇒ invalid, fail closed).
+        out = proc.stdout if proc.returncode == 0 else ""
     except Exception:  # noqa: BLE001 — timeout, missing binary, any OSError → fail closed below
         out = ""
     m = RE.findall(out or "")
