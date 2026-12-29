@@ -12,7 +12,7 @@ the FIRST CLOSE AFTER the decision date (no credit for news read after the close
 Files (~/trading-arena/state/decisions/): decisions.jsonl, slippage.jsonl, lessons.md
 No LLM. `score` prints nothing on success (cron no-agent friendly).
 """
-import argparse, contextlib, fcntl, json, os, sys, tempfile, time, urllib.request
+import argparse, contextlib, fcntl, json, os, re, sys, tempfile, time, urllib.request
 from datetime import datetime, date, timezone
 from pathlib import Path
 

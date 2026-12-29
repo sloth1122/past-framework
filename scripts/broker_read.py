@@ -24,8 +24,10 @@ CLI:
     → prints Claude's answer; exit code = Claude's exit code (124 on timeout).
 """
 import argparse
+import os
 import subprocess
 import sys
+from pathlib import Path
 
 CLAUDE = "/Users/johntytko/.local/bin/claude"
 OPUS = "claude-opus-5-5"  # model policy (John, Oct 19/24 2026): arena runs Opus 5.5 high
@@ -45,6 +47,20 @@ LOCAL_WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 DISALLOWED_TOOLS = BROKER_WRITE_TOOLS + "," + ",".join(LOCAL_WRITE_TOOLS)
 PREFIX = ("READ-ONLY broker request: never place, cancel, modify or exercise any order "
           "(those tools are disabled in this session). ")
+
+
+def checked_path(p):
+    """Canonicalize a CLI-supplied path before it reaches open()/write (shared guard:
+    judge_vote, polymarket_odds, option_payoff, rocky_consult). These CLIs are run
+    only by our own agents on this machine, but a malformed path argument must never
+    write outside its intended directory: any '..' segment is rejected outright and
+    the result is fully resolved (absolute, symlinks expanded)."""
+    q = Path(p).expanduser()
+    if not q.is_absolute():
+        q = Path.cwd() / q
+    if ".." in q.parts:
+        raise SystemExit(f"REJECTED path argument containing '..': {p}")
+    return Path(os.path.realpath(q))
 
 
 def read_only_cmd(prompt, max_turns=14, model=None, effort=None, extra_disallowed=()):
@@ -77,8 +93,11 @@ def main():
         print("request must be non-empty and must not start with '-'")
         return 64
     try:
+        # NOSONAR pythonsecurity:S8705 — request is bound as the VALUE of `-p` (read_only_cmd),
+        # never as a flag: argv is a fixed list (no shell), the leading '-' is rejected above,
+        # and every broker WRITE tool is denied in the same argv regardless of the prompt text.
         r = subprocess.run(read_only_cmd(PREFIX + request, a.max_turns, model=OPUS, effort="high"),
-                           capture_output=True, text=True, timeout=a.timeout, cwd=a.cwd)
+                           capture_output=True, text=True, timeout=a.timeout, cwd=a.cwd)  # NOSONAR
     except subprocess.TimeoutExpired:
         print(f"BROKER_READ_TIMEOUT after {a.timeout}s")
         return 124

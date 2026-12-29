@@ -11,6 +11,8 @@ Usage: polymarket_odds.py [--topics "fed decision,recession 2026"] [--out PATH]
 import argparse, json, sys, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from broker_read import checked_path  # noqa: E402 — shared CLI-path guard
 
 GAMMA = "https://gamma-api.polymarket.com/public-search"
 TOPICS = [
@@ -84,7 +86,7 @@ def main():
     body += lines or ["", "_No open markets matched today._"]
     if errors:
         body += ["", "Fetch errors: " + "; ".join(errors)]
-    out = Path(a.out)
+    out = checked_path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(body) + "\n")
     if errors and not lines:

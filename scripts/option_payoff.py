@@ -18,6 +18,8 @@ theta = $/day, vega = $ per 1 vol point.
 import argparse, json, math, sys
 from datetime import date
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from broker_read import checked_path  # noqa: E402 — shared CLI-path guard
 
 SQ2 = math.sqrt(2.0)
 
@@ -223,11 +225,11 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     a = sp.add_parser("analyze"); a.add_argument("--pos", required=True); a.add_argument("--xlsx")
     args = ap.parse_args()
-    pos = json.loads(Path(args.pos).read_text())
+    pos = json.loads(checked_path(args.pos).read_text())
     res = analyze(pos)
     print(text(pos, res))
     if args.xlsx:
-        to_xlsx(pos, res, args.xlsx)
+        to_xlsx(pos, res, str(checked_path(args.xlsx)))
         print(f"\nXLSX: {args.xlsx}")
     return 0
 

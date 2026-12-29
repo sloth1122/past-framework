@@ -15,7 +15,7 @@ from datetime import datetime
 
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from broker_read import read_only_cmd, OPUS  # noqa: E402 — single source of the deny-list + model policy
+from broker_read import read_only_cmd, checked_path, OPUS  # noqa: E402 — deny-list + model policy + path guard
 PROMPT = """You are Rocky, the arena coach (load skill trading-arena-rocky). This is a PRE-TRADE COACH CONSULT, not your weekly review.
 Read Charlie's options proposal at {p}{t}, Beta's scorecard at /Users/johntytko/trading-arena/state/decisions/lessons.md, and Beta's open positions in /Users/johntytko/trading-arena/state/agent_beta/state.md.
 Coach on: (1) does this repeat a pattern the scorecard shows losing (e.g., buying into macro-driven selloffs, chasing a prior stop-out)? (2) is the max loss / position count sane given current equity and the open positions in state.md (read them; do not assume)? (3) is Charlie's enthusiasm backed by the numbers (EV, breakeven vs implied move, liquidity)? (4) one concrete adjustment if any (strike, width, size, expiry, wait for X).
@@ -55,7 +55,7 @@ def main():
     else:
         line = f"COACH | {a.ticker or '?'} | PASS | Rocky consult failed/timed out — fail closed: no trade on this proposal today."
     body = out.strip().split("COACH |")[0].strip()
-    with open(a.proposal, "a") as f:
+    with open(checked_path(a.proposal), "a") as f:
         f.write(f"\n\n## Rocky coach consult — {stamp}\n{body[-1500:]}\n\n**{line}**\n")
     print(line)
     return 0
