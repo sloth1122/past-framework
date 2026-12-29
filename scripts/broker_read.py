@@ -70,8 +70,14 @@ def main():
     ap.add_argument("--timeout", type=int, default=280)
     ap.add_argument("--cwd", default="/Users/johntytko/trading-arena")
     a = ap.parse_args()
+    request = a.request.strip()
+    if not request or request.startswith("-"):
+        # option-injection guard: the request is consumed as the VALUE of `-p`;
+        # a leading '-' could smuggle a claude CLI flag past the deny-list.
+        print("request must be non-empty and must not start with '-'")
+        return 64
     try:
-        r = subprocess.run(read_only_cmd(PREFIX + a.request, a.max_turns, model=OPUS, effort="high"),
+        r = subprocess.run(read_only_cmd(PREFIX + request, a.max_turns, model=OPUS, effort="high"),
                            capture_output=True, text=True, timeout=a.timeout, cwd=a.cwd)
     except subprocess.TimeoutExpired:
         print(f"BROKER_READ_TIMEOUT after {a.timeout}s")

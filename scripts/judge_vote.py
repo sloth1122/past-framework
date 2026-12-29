@@ -41,7 +41,7 @@ Usage:
   judge_vote.py --report        # split rate + Fable/Opus agreement
 Exit 0 = APPROVED, 2 = REJECTED. A JUDGE VERDICT block is printed and appended to the queue.
 """
-import argparse, concurrent.futures as cf, json, random, re, subprocess, sys
+import argparse, concurrent.futures as cf, json, os, random, re, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
@@ -65,6 +65,24 @@ MILESTONE = 50
 QUEUE = "/Users/johntytko/trading-arena/state/thesis_queue.md"
 VOTES_DIR = Path("/Users/johntytko/trading-arena/state/judge_votes")
 CONFIG = Path("/Users/johntytko/trading-arena/state/judge_config.json")
+
+_SAFE_TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
+
+
+def checked_path(p):
+    """Canonicalize a CLI-supplied path before it reaches open()/write.
+
+    These CLIs are run only by our own agents on this machine, but a malformed
+    ticker/dir argument must never write outside its intended directory: any
+    '..' segment is rejected outright and the result is fully resolved
+    (absolute, symlinks expanded) so downstream joins cannot be re-traversed.
+    """
+    q = Path(p).expanduser()
+    if not q.is_absolute():
+        q = Path.cwd() / q
+    if ".." in q.parts:
+        raise SystemExit(f"REJECTED path argument containing '..': {p}")
+    return Path(os.path.realpath(q))
 
 PROMPT = """You are the Trade Judge (load skill trade-judge, including its ARENA v5 block). Evaluate ONLY the PENDING thesis for {ticker} in the queue at {queue}; ignore other tickers. This is an independent run ({label}); do not look for or read any other run's vote.
 Run the full checklist with your OWN data pulls (Robinhood connector, read-only): sizing (≤30% equity, dollar risk ≤3% equity, gap risk if earnings inside the hold), 2×ATR(14) stop recomputed, dated catalyst ≤30 trading days, the REQUIRED bear case (real news only — lawsuits, CEO exits, lost customers, guidance cuts, financing stress; reject theses whose bear case is generic "AI bubble" talk or missing), R/R ≥ 2.0, IPO ban, limited-margin limits (no borrowing/shorting/naked options). For OPTION theses also run the trade-judge options checklist (buy-only single leg or 2-leg debit vertical with ratio 1, direction vs thesis, max loss ≤ 3% equity, ≤ $1,500/month premium — used so far this month: {premium_line}; expiry 7–60 days after the catalyst or the capitol_cluster exception, limit ≤ mid from your own chain pull, exit plan).
@@ -407,7 +425,10 @@ def main():
                     help="seconds the verdict waits for the non-voting shadow run after the panel votes "
                          "(--time-sensitive always uses 0)")
     a = ap.parse_args()
-    a.votes_dir = Path(a.votes_dir)
+    a.votes_dir = checked_path(a.votes_dir)
+    a.queue = str(checked_path(a.queue))
+    a.config = str(checked_path(a.config))
+    a.cwd = str(checked_path(a.cwd))
     a.votes_dir.mkdir(parents=True, exist_ok=True)
     if a.report:
         print("\n".join(stats(a.votes_dir)))
@@ -415,6 +436,8 @@ def main():
     if not a.ticker or not a.instrument:
         ap.error("--ticker and --instrument are required")
     a.ticker = a.ticker.upper()
+    if not _SAFE_TICKER.match(a.ticker):
+        ap.error("--ticker must be 1-10 chars from A-Z 0-9 . - (path characters are rejected)")
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     try:
         return judge(a, stamp)
