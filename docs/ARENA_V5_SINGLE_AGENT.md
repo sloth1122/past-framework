@@ -130,14 +130,14 @@ First scorecard (backfilled Aug 6–Oct 16): buys beat QQQ at 20 days 4 of 12, a
 - **Judge (spec gaps closed):**
   - `--time-sensitive`: a timeout rejects at once, with no re-run.
   - If Fable stops responding mid-run, the failed run's re-run uses Opus and is logged `failover`.
-  - The shadow run starts in parallel, so it never delays an order.
+  - The shadow run starts in parallel and can never hold the verdict (capped Dec 28 2026): after the panel votes the verdict waits at most 30 s (`--shadow-grace`; 0 s with `--time-sensitive`), then the shadow is killed and logged `timed out (order not delayed)`, excluded from the agreement rate.
   - A shadow skipped during failover is recorded as skipped.
   - `split` now counts "2 approve + 1 invalid".
   - The split rate is also shown for Fable-only trades.
   - Milestones are announced once ("MILESTONE — REPORT TO JOHN"), and Beta copies them into its Telegram report.
   - A stock order without `--notional`, a malformed config, or any internal error produces a logged REJECTED verdict.
   - Option terms in the thesis escalate the tier even without a PENDING tag.
-  - 30 tests.
+  - 32 tests (30 through the v5.2 rounds; +2 shadow-wait tests Dec 28 2026).
 - **Health check:**
   - Judge model names come from `judge_vote.py` (no second copy), and the shadow rate from the Judge config.
   - 0 active agent crons is UNVERIFIED, not "on policy".

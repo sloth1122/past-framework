@@ -11,8 +11,12 @@ how many independent runs of that Judge are required and which model runs them:
              Fable unavailable (preflight, or a run fails and a re-check confirms Fable is
              down) → that run continues on Opus 5.5 high; the trade is logged "failover".
              Shadow test: on `shadow_rate` (10%) of high-risk trades, one extra NON-VOTING
-             Opus 5.5 run, started in parallel with the voting runs (adds no wait);
-             both verdicts are logged for the Fable-vs-Opus agreement rate.
+             Opus 5.5 run, started in parallel with the voting runs; both verdicts are
+             logged for the Fable-vs-Opus agreement rate. The shadow never gates the trade
+             (PR #6 llm review, Dec 28 2026): once the voting panel is done the verdict
+             waits at most SHADOW_GRACE s for it (0 with --time-sensitive); a shadow that
+             misses that grace is killed and logged "timed out (order not delayed)" with
+             agree: null, excluded from the agreement rate.
   ROUTINE    every other stock trade → 1 run on Opus 5.5 (claude-opus-5-5, effort high).
 
 Vote protocol (all tiers): each run must end with exactly one JSON vote
@@ -50,6 +54,13 @@ OPUS = "claude-opus-5-5"
 ROUTINE_MODEL = OPUS          # John, Oct 24 (Q2): routine tier = Opus 5.5 high, 1 run
 HIGH_RUNS, ROUTINE_RUNS = 3, 1
 DEFAULT_SHADOW_RATE = 0.10
+# PR #6 llm review (Dec 28 2026): a hung shadow used to hold the verdict for up to two
+# run_timeouts (~18 min) because the runner blocked on its result. It is non-voting, so
+# it may cost at most SHADOW_GRACE seconds after the panel finishes (--time-sensitive:
+# zero) — then it is killed and logged as a timed-out comparison. Killing matters:
+# concurrent.futures joins worker threads at interpreter exit, so an un-killed shadow
+# subprocess would still delay the process (and Beta's order) even after the verdict.
+SHADOW_GRACE = 30.0
 MILESTONE = 50
 QUEUE = "/Users/johntytko/trading-arena/state/thesis_queue.md"
 VOTES_DIR = Path("/Users/johntytko/trading-arena/state/judge_votes")
@@ -124,13 +135,30 @@ def build_cmd(model, prompt, judge_cmd, max_turns=25):
     return read_only_cmd(prompt, max_turns, model=model, effort="high", extra_disallowed=("Bash",))
 
 
-def call(model, prompt, judge_cmd, cwd, timeout, max_turns=25):
+def call(model, prompt, judge_cmd, cwd, timeout, max_turns=25, procs=None):
+    """One claude call. With procs (a set) the live Popen is registered so the caller can
+    KILL a run it has stopped waiting for (shadow grace) — without the kill,
+    concurrent.futures joins the worker at interpreter exit and the verdict's process
+    still waits on the abandoned run. procs=None keeps the plain subprocess.run path."""
+    cmd = build_cmd(model, prompt, judge_cmd, max_turns)
+    if procs is None:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+            return r.returncode, r.stdout
+        except subprocess.TimeoutExpired:
+            return None, "TIMEOUT"
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, cwd=cwd)
+    procs.add(p)
     try:
-        r = subprocess.run(build_cmd(model, prompt, judge_cmd, max_turns), capture_output=True,
-                           text=True, timeout=timeout, cwd=cwd)
-        return r.returncode, r.stdout
-    except subprocess.TimeoutExpired:
-        return None, "TIMEOUT"
+        try:
+            out, _ = p.communicate(timeout=timeout)
+            return p.returncode, out
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            return None, "TIMEOUT"
+    finally:
+        procs.discard(p)
 
 
 def model_available(model, judge_cmd, cwd):
@@ -178,21 +206,23 @@ def premium_line():
                 "against the $1,500 monthly cap")
 
 
-def judge_run(run_id, label, model, a, stamp):
-    """One run of the Judge with at most one re-run on an invalid vote.
+def judge_run(run_id, label, model, a, stamp, procs=None, attempts=2):
+    """One run of the Judge with at most one re-run on an invalid vote (attempts=2).
+    The non-voting shadow passes attempts=1: after the grace its result is discarded and
+    a killed attempt must not spawn a second untracked claude that would delay exit.
     A Fable run that times out or crashes re-checks Fable; if it is down, the re-run uses
     Opus 5.5 (failover). With --time-sensitive a timeout is final (no re-run)."""
     prompt = PROMPT.format(ticker=a.ticker, queue=a.queue, label=label, run_id=run_id,
                            premium_line=premium_line())
     vote = reason = why = None
     failover = False
-    for attempt in (1, 2):
-        rc, out = call(model, prompt, a.judge_cmd, a.cwd, a.run_timeout)
+    for attempt in range(1, attempts + 1):
+        rc, out = call(model, prompt, a.judge_cmd, a.cwd, a.run_timeout, procs=procs)
         (a.votes_dir / f"{run_id}_a{attempt}.md").write_text(out or "")
         vote, reason, why = parse_vote(out, run_id, 0 if rc is None else rc)
         append_jsonl(a.votes_dir / "votes.jsonl", {"ts": stamp, "ticker": a.ticker, "run_id": run_id, "model": model,
                                                     "attempt": attempt, "vote": vote, "reason": reason, "invalid": why})
-        if why is None or attempt == 2:
+        if why is None or attempt == attempts:
             break
         if why == "timeout" and a.time_sensitive:
             why = "timeout on a time-sensitive order (no re-run)"
@@ -278,30 +308,51 @@ def judge(a, stamp):
     do_shadow = tier == "high" and not pre_failover and shadow_sampled(rate)
 
     ids = [f"{stamp}-{a.ticker}-r{n}" for n in range(1, runs + 1)]
-    with cf.ThreadPoolExecutor(max_workers=runs + 1) as ex:
+    grace = 0.0 if a.time_sensitive else a.shadow_grace
+    shadow_procs = set()
+    # Manual executor, not `with`: __exit__ does shutdown(wait=True) and would re-join a
+    # hung shadow right where we just gave up waiting for it (PR #6 llm review, Dec 28 2026).
+    ex = cf.ThreadPoolExecutor(max_workers=runs + 1)
+    try:
         futs = [ex.submit(judge_run, rid, f"run {n} of {runs}", model, a, stamp) for n, rid in enumerate(ids, 1)]
-        shadow_fut = ex.submit(judge_run, f"{stamp}-{a.ticker}-shadow", "non-voting shadow run", OPUS, a, stamp) \
-            if do_shadow else None
+        shadow_fut = ex.submit(judge_run, f"{stamp}-{a.ticker}-shadow", "non-voting shadow run", OPUS, a, stamp,
+                               shadow_procs, 1) if do_shadow else None
         results = [f.result() for f in futs]
-        shadow = shadow_fut.result() if shadow_fut else None
+        # The shadow is non-voting: it may cost the verdict at most `grace` seconds
+        # (0 when --time-sensitive), then it is killed so the process can exit.
+        shadow, shadow_late = None, False
+        if shadow_fut is not None:
+            try:
+                shadow = shadow_fut.result(timeout=grace)
+            except cf.TimeoutError:
+                shadow_late = True
+    finally:
+        for p in list(shadow_procs):  # late shadow, or a panel error: never wait on it
+            try:
+                p.kill()
+            except OSError:
+                pass
+        ex.shutdown(wait=False)
 
     failover = pre_failover or any(r["failover"] for r in results)
     valid = [r for r in results if r["invalid"] is None]
     approvals = sum(1 for r in valid if r["vote"] == "approve")
     final = "APPROVED" if len(valid) == runs and approvals == runs else "REJECTED"
     split = runs > 1 and 0 < approvals < runs
-    shadow_state = "ran" if shadow else ("skipped (failover)" if tier == "high" and pre_failover else "not sampled")
+    shadow_state = ("timed out (order not delayed)" if shadow_late else
+                    "ran" if shadow else
+                    ("skipped (failover)" if tier == "high" and pre_failover else "not sampled"))
     append_jsonl(a.votes_dir / "trades.jsonl", {"ts": stamp, "ticker": a.ticker, "tier": tier, "tier_reasons": why_tier,
                                                 "model": model, "failover": failover, "runs_required": runs,
                                                 "valid_votes": len(valid), "invalid_runs": runs - len(valid),
                                                 "approvals": approvals, "final": final, "split": split,
                                                 "time_sensitive": a.time_sensitive, "shadow": shadow_state})
     shadow_line = None
+    panel_valid = len(valid) == runs
     if shadow:
         # A transport-killed Fable run forces `final` REJECTED without being a judgment:
         # don't score the shadow vote against it, or the agreement rate measures transport
         # reliability, not judgment (the 50-comparison milestone John acts on).
-        panel_valid = len(valid) == runs
         agree = None if (shadow["invalid"] or not panel_valid) else (shadow["vote"] == "approve") == (final == "APPROVED")
         append_jsonl(a.votes_dir / "shadow.jsonl", {"ts": stamp, "ticker": a.ticker, "fable_final": final,
                                                     "opus_vote": shadow["vote"], "invalid": shadow["invalid"],
@@ -309,6 +360,16 @@ def judge(a, stamp):
                                                     "agree": agree})
         shadow_line = (f"- Shadow (non-voting) Opus 5.5: {shadow['vote'] or 'invalid (' + shadow['invalid'] + ')'}"
                        + ("" if agree is None else f" → {'agrees' if agree else 'DISAGREES'} with the verdict"))
+    elif shadow_late:
+        # Review's bound (Dec 28 2026): a shadow that outlives its grace is a logged
+        # timeout, never a verdict cost — agree None keeps it out of the rate.
+        append_jsonl(a.votes_dir / "shadow.jsonl", {"ts": stamp, "ticker": a.ticker, "fable_final": final,
+                                                    "opus_vote": None,
+                                                    "invalid": f"shadow still running at verdict; killed after {grace:g}s grace",
+                                                    "invalid_panel": not panel_valid,
+                                                    "agree": None})
+        shadow_line = (f"- Shadow (non-voting) Opus 5.5: still running at verdict → killed after {grace:g}s, "
+                       "logged timed out, order NOT delayed, excluded from the agreement rate")
 
     label = "HIGH-RISK" if tier == "high" else "ROUTINE"
     lines = [f"\n## JUDGE VERDICT — {stamp} — {a.ticker}: {final}",
@@ -342,6 +403,9 @@ def main():
     ap.add_argument("--judge-cmd", default="", help="testing hook")
     ap.add_argument("--run-timeout", type=int, default=540)
     ap.add_argument("--shadow-rate", type=float, default=None, help="testing override of judge_config shadow_rate")
+    ap.add_argument("--shadow-grace", type=float, default=SHADOW_GRACE,
+                    help="seconds the verdict waits for the non-voting shadow run after the panel votes "
+                         "(--time-sensitive always uses 0)")
     a = ap.parse_args()
     a.votes_dir = Path(a.votes_dir)
     a.votes_dir.mkdir(parents=True, exist_ok=True)

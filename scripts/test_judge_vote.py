@@ -4,7 +4,7 @@
 A fake Judge script stands in for `claude -p`; per-run behaviour is scripted with
 FAKE_PLAN = {"r1": ["garbage", "approve"], ...} (one action per attempt).
 """
-import json, os, random, subprocess, sys, tempfile
+import json, os, random, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,7 +43,7 @@ OPTION = ["--ticker", "AMD", "--instrument", "option"]
 
 def run(args, plan=None, fable_down=False, fable_down_after=None,
         queue="## THESIS SUBMISSION — Beta — AMD (PENDING)\nbuy shares\n",
-        config=None, raw_config=None, shadow="0", seed_trades=0, write_config=True):
+        config=None, raw_config=None, shadow="0", seed_trades=0, write_config=True, grace=None):
     d = Path(tempfile.mkdtemp())
     (d / "fake.py").write_text(FAKE)
     (d / "queue.md").write_text(queue)
@@ -61,6 +61,8 @@ def run(args, plan=None, fable_down=False, fable_down_after=None,
     cmd = [sys.executable, str(RUNNER), *args, "--queue", str(d / "queue.md"), "--votes-dir", str(d / "votes"),
            "--config", str(d / "cfg.json"), "--judge-cmd", f"{sys.executable} {d / 'fake.py'}",
            "--run-timeout", "2", "--shadow-rate", shadow]
+    if grace is not None:
+        cmd += ["--shadow-grace", str(grace)]
     p = subprocess.run(cmd, capture_output=True, text=True, env=env)
     calls = (d / "calls.log").read_text().split("\n") if (d / "calls.log").exists() else []
     trades = [json.loads(l) for l in (d / "votes" / "trades.jsonl").read_text().splitlines()] \
@@ -230,6 +232,32 @@ def test_shadow_sampling_is_about_ten_percent():
     rnd = random.Random(7)  # noqa: S311 — deterministic test sampling
     hits = sum(jv.shadow_sampled(0.10, rnd.random) for _ in range(20000))
     assert 0.09 < hits / 20000 < 0.11, hits
+
+
+def test_hung_shadow_is_killed_and_never_delays_the_verdict():
+    """PR #6 llm review (Dec 28 2026): a hung shadow used to hold the verdict for up to
+    two full run timeouts. With the wait bounded it must be killed and logged as a
+    timed-out comparison instead — the verdict and the process leave immediately."""
+    t0 = time.time()
+    p, _, t, d = run(OPTION, plan={"shadow": ["sleep"]}, shadow="1", grace="0")
+    wall = time.time() - t0
+    assert p.returncode == 0 and "AMD: APPROVED" in p.stdout, p.stdout + p.stderr
+    assert t[-1]["shadow"] == "timed out (order not delayed)", t[-1]
+    s = [json.loads(l) for l in (d / "votes" / "shadow.jsonl").read_text().splitlines()]
+    assert s[-1]["agree"] is None and "killed" in s[-1]["invalid"], s
+    assert s[-1]["fable_final"] == "APPROVED" and s[-1]["opus_vote"] is None, s
+    # the fake shadow sleeps 3 s and every judge attempt burns the 2 s run-timeout; a
+    # process that still waited for it (or for a killed attempt's re-run) blows past this
+    assert wall < 2.5, f"verdict process waited {wall:.1f}s for the shadow"
+
+
+def test_time_sensitive_shadow_gets_zero_grace():
+    """An order that cannot wait (Beta passes --time-sensitive) never pays for the shadow."""
+    p, _, t, d = run(OPTION + ["--time-sensitive"], plan={"shadow": ["sleep"]}, shadow="1")
+    assert p.returncode == 0 and "AMD: APPROVED" in p.stdout, p.stdout + p.stderr
+    assert t[-1]["shadow"] == "timed out (order not delayed)", t[-1]
+    s = [json.loads(l) for l in (d / "votes" / "shadow.jsonl").read_text().splitlines()]
+    assert s[-1]["agree"] is None and "0s grace" in s[-1]["invalid"], s
 
 
 def test_size_threshold_escalates_stock():
