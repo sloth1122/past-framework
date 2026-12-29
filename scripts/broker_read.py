@@ -96,7 +96,7 @@ def main():
         # NOSONAR pythonsecurity:S8705 — request is bound as the VALUE of `-p` (read_only_cmd),
         # never as a flag: argv is a fixed list (no shell), the leading '-' is rejected above,
         # and every broker WRITE tool is denied in the same argv regardless of the prompt text.
-        r = subprocess.run(read_only_cmd(PREFIX + request, a.max_turns, model=OPUS, effort="high"),
+        r = subprocess.run(read_only_cmd(PREFIX + request, a.max_turns, model=OPUS, effort="high"),  # NOSONAR S8705 — argv is a fixed list (no shell);
                            capture_output=True, text=True, timeout=a.timeout, cwd=a.cwd)  # NOSONAR
     except subprocess.TimeoutExpired:
         print(f"BROKER_READ_TIMEOUT after {a.timeout}s")

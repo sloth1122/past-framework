@@ -25,6 +25,12 @@ _cache = {}
 
 def closes(sym):
     """Daily closes {date: close} from Yahoo v8 chart (2y)."""
+    # symbols come from the ledger file: rebuild the string from a strict
+    # match group so only plain-ticker chars can reach the Yahoo URL (S7044)
+    m = re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", str(sym).strip().upper())
+    if not m:
+        raise ValueError(f"bad symbol in ledger: {sym!r}")
+    sym = m.group(0)
     if sym in _cache:
         return _cache[sym]
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2y&interval=1d"

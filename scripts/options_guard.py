@@ -35,6 +35,8 @@ check — exiting risk is never blocked.
 import argparse, json, sys
 from datetime import date
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from broker_read import checked_path  # noqa: E402 — shared CLI-path guard
 
 from arena_account import arena_account_last4
 
@@ -171,7 +173,7 @@ def main():
         print(f"options premium used {date.today():%Y-%m}: ${month_used():,.2f} of ${MONTHLY_CAP:,.0f}")
         return 0
     try:
-        o = json.loads(Path(a.order).read_text())
+        o = json.loads(checked_path(a.order).read_text())
     except Exception as e:  # noqa: BLE001 — unreadable/unparseable order file BLOCKs a check, never a traceback
         if a.cmd == "check":
             print(f"BLOCK — malformed order JSON: {type(e).__name__}: {e}"); return 2
