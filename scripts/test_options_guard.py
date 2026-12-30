@@ -31,6 +31,16 @@ cases = [
     ("SPCX", {**base, "ticker": "SPCX", "legs": [call(250, "buy")]}, False),
     ("exit always allowed", {**base, "open_bets": 9, "price": 9.0, "direction": "credit",
                              "legs": [{**call(250, "sell"), "position_effect": "close"}, {**call(270, "buy"), "position_effect": "close"}]}, True),
+    # exits are never blocked by opening-order structure rules (PR #6 LLM review, Dec 29 2026):
+    # market-order or type-less closes must PASS; the account check stays above the early-return.
+    ("market close allowed", {**base, "type": "market", "price": 9.0,
+                              "legs": [{**call(250, "sell"), "position_effect": "close"}]}, True),
+    ("close without type allowed", {k: v for k, v in {**base, "price": 9.0,
+                                                      "legs": [{**call(250, "sell"), "position_effect": "close"}]}.items() if k != "type"}, True),
+    ("SPCX close allowed", {**base, "ticker": "SPCX", "price": 9.0,
+                            "legs": [{**call(250, "sell"), "position_effect": "close"}]}, True),
+    ("wrong-account close still BLOCKs", {**base, "account": "0000", "price": 9.0,
+                                          "legs": [{**call(250, "sell"), "position_effect": "close"}]}, False),
     ("capitol spread 120d ok", {**base, "setup": "capitol_cluster", "filing_date": "2026-10-15", "direction": "debit",
                                 "legs": [call(250, "buy", "2027-02-19"), call(270, "sell", "2027-02-19")]}, True),
     ("capitol single leg", {**base, "setup": "capitol_cluster", "filing_date": "2026-10-15",

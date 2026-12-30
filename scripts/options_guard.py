@@ -71,10 +71,6 @@ def check(o, today=None):
         errs.append("arena account not configured (set ARENA_ACCOUNT_LAST4 or state/arena_account_last4)")
     elif str(o.get("account")) != account:
         errs.append("account must be the arena account")
-    if str(o.get("ticker", "")).upper() in BLOCKLIST:
-        errs.append("ticker is blocklisted")
-    if o.get("type") != "limit":   # absent type BLOCKs: the JSON must mirror the real order
-        errs.append("limit orders only")
     if not 1 <= len(legs) <= 2:
         errs.append("1 or 2 legs only")
         return errs
@@ -87,6 +83,13 @@ def check(o, today=None):
     if effects != {"open"}:
         errs.append("cannot mix open and close legs")
         return errs
+    # Opening-order rules start here (PR #6 LLM review, Dec 29 2026): the blocklist and the
+    # limit-only rule used to run ABOVE the close early-return, so a market-order (or
+    # type-less) EXIT BLOCKed. Blocking an exit is the unsafe direction.
+    if str(o.get("ticker", "")).upper() in BLOCKLIST:
+        errs.append("ticker is blocklisted")
+    if o.get("type") != "limit":   # absent type BLOCKs: the JSON must mirror the real order
+        errs.append("limit orders only")
     if qty > MAX_CONTRACTS:
         errs.append(f"max {MAX_CONTRACTS} contracts")
     for l in legs:
